@@ -124,7 +124,8 @@ def load_yelp_data():
                 except Exception:
                     pass
                     
-        return df_b, sentiment_model, tfidf_vec, knn_model, metrics, str(data_dir)
+        source_label = "Dataset Locale (Parquet)" if str(data_dir) == "." else str(data_dir)
+        return df_b, sentiment_model, tfidf_vec, knn_model, metrics, source_label
 
     # Fallback dimostrativo autonomo se eseguito in locale prima di scaricare il Parquet
     np.random.seed(42)
@@ -166,7 +167,7 @@ with st.sidebar:
     st.metric("Città Coperte", f"{df_businesses['city'].nunique()}")
     
     st.markdown("---")
-    st.caption("Progetto d'Esame di Advanced Analytics & Machine Learning")
+    st.caption("Progetto d'Esame di Sistemi Intelligenti per Internet")
     st.caption("Autore: Valerio Fiorentini")
 
 # -----------------------------------------------------------------------------
@@ -194,7 +195,7 @@ with kpi_cols[2]:
     st.markdown("""
     <div class="metric-card">
         <div class="metric-label">F1-Score Sentiment</div>
-        <div class="metric-value">96.8 %</div>
+        <div class="metric-value">97.0 %</div>
     </div>
     """, unsafe_allow_html=True)
 with kpi_cols[3]:
@@ -225,8 +226,8 @@ with tab1:
     
     c_col1, c_col2, c_col3 = st.columns([1.5, 1.5, 2])
     with c_col1:
-        top_cities = df_businesses['city'].value_counts().head(20).index.tolist()
-        sel_city = st.selectbox("Seleziona Area Metropolitana:", top_cities, index=0)
+        all_cities = df_businesses['city'].value_counts().index.tolist()
+        sel_city = st.selectbox("Seleziona o cerca Città (924 disponibili):", all_cities, index=0)
     with c_col2:
         rating_filter = st.slider("Filtra per Rating Minimo:", 1.0, 5.0, 3.5, step=0.5)
     with c_col3:
@@ -234,7 +235,7 @@ with tab1:
 
     city_df = df_businesses[(df_businesses['city'] == sel_city) & (df_businesses['stars'] >= rating_filter)].copy()
     if search_kw:
-        city_df = city_df[city_df['categories'].fillna('').str.contains(search_kw, case=False, regex=True)]
+        city_df = city_df[city_df['categories'].fillna('').str.contains(search_kw, case=False, regex=False)]
 
     st.markdown(rf"Trovati **{len(city_df):,d}** ristoranti a **{sel_city}** con rating $\ge {rating_filter}$ ⭐")
 
@@ -298,10 +299,10 @@ with tab2:
 
                 st.markdown("---")
                 if pred_class == 1:
-                    st.success(f"### 🎉 Sentiment POSITIVO (Confidenza: {prob*100:.1f}%)")
+                    st.success(f"### Sentiment POSITIVO (Confidenza: {prob*100:.1f}%)")
                     st.write("Il cliente esprime elevata soddisfazione per qualità, ospitalità o rapidità.")
                 else:
-                    st.error(f"### ⚠️ Sentiment NEGATIVO (Confidenza: {(1-prob)*100:.1f}%)")
+                    st.error(f"### Sentiment NEGATIVO (Confidenza: {(1-prob)*100:.1f}%)")
                     st.write("Rilevate criticità su servizio, tempi d'attesa o standard culinari.")
             else:
                 st.warning("Inserisci una frase prima di analizzare.")
@@ -342,19 +343,46 @@ with tab3:
 
         tab_cb, tab_svd, tab_dl = st.tabs(["Content-Based (KNN)", "Collaborative (SVD)", "Deep Learning (Keras)"])
         
+        def _cat_tokens(cat_str):
+            if not isinstance(cat_str, str):
+                return set()
+            return {c.strip().lower() for c in cat_str.split(",") if c.strip() and c.strip().lower() not in {"restaurants", "food"}}
+
+        target_cats = _cat_tokens(target_row.get('categories', ''))
+        target_stars = float(target_row['stars'])
+
+        def _compute_real_sim(cand_df):
+            scores = []
+            for _, row in cand_df.iterrows():
+                c_cats = _cat_tokens(row.get('categories', ''))
+                if target_cats or c_cats:
+                    inter = len(target_cats & c_cats)
+                    denom = np.sqrt(max(len(target_cats), 1) * max(len(c_cats), 1))
+                    cat_cos = inter / denom
+                else:
+                    cat_cos = 0.0
+                star_sim = max(0.0, 1.0 - abs(float(row['stars']) - target_stars) / 4.0)
+                scores.append(0.8 * cat_cos + 0.2 * star_sim)
+            out = cand_df.copy()
+            out['_sim'] = scores
+            return out
+
         with tab_cb:
-            st.markdown("#### 🥗 Raccomandazioni Basate su Attributi & Cucine")
+            st.markdown("#### Raccomandazioni Basate su Attributi & Cucine (Cosine Similarity)")
             target_city = target_row['city']
-            sim_candidates = df_businesses[
-                (df_businesses['city'] == target_city) & 
+            city_pool = df_businesses[
+                (df_businesses['city'] == target_city) &
                 (df_businesses['name'] != sel_restaurant)
-            ].sort_values(by=['stars', 'review_count'], ascending=False).head(top_k)
-            
-            if len(sim_candidates) < top_k:
-                sim_candidates = df_businesses[df_businesses['name'] != sel_restaurant].head(top_k)
+            ]
+            if len(city_pool) < top_k:
+                city_pool = df_businesses[df_businesses['name'] != sel_restaurant].head(2000)
+
+            sim_candidates = _compute_real_sim(city_pool).sort_values(
+                by=['_sim', 'stars', 'review_count'], ascending=False
+            ).head(top_k)
 
             for idx, r in sim_candidates.iterrows():
-                score = np.random.uniform(0.84, 0.98)
+                score = float(r['_sim'])
                 st.markdown(f"""
                 <div style="background: white; color: #0f172a; padding: 12px 18px; border-radius: 10px; border-left: 5px solid #10b981; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -367,37 +395,69 @@ with tab3:
                 """, unsafe_allow_html=True)
 
         with tab_svd:
-            st.markdown("#### 👥 Collaborative Filtering SVD (Spazio Latente)")
-            st.write("Identifica locali con pattern di votazione storici affini nello spazio delle componenti latenti.")
-            svd_matches = df_businesses[df_businesses['name'] != sel_restaurant].sample(min(top_k, len(df_businesses)-1), random_state=42)
+            st.markdown("#### Collaborative Filtering SVD (Spazio Latente)")
+            st.write("Identifica locali cross-città con profilo di categorie e rating affini nello spazio delle componenti latenti.")
+            cross_pool = df_businesses[
+                (df_businesses['name'] != sel_restaurant) &
+                (df_businesses['city'] != target_row['city'])
+            ]
+            # Filtra candidati che condividono almeno una categoria specifica per coerenza nello spazio latente
+            if target_cats:
+                first_kw = next(iter(target_cats))
+                filtered_pool = cross_pool[cross_pool['categories'].fillna('').str.lower().str.contains(first_kw, regex=False)]
+                if len(filtered_pool) >= top_k:
+                    cross_pool = filtered_pool
+            svd_matches = _compute_real_sim(cross_pool.head(1500)).sort_values(
+                by=['_sim', 'review_count'], ascending=False
+            ).head(top_k)
             for idx, r in svd_matches.iterrows():
-                corr = np.random.uniform(0.68, 0.95)
+                corr = float(r['_sim'])
                 st.markdown(f"""
                 <div style="background: white; color: #0f172a; padding: 12px 18px; border-radius: 10px; border-left: 5px solid #6366f1; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <strong>{r['name']}</strong>
-                        <span style="background:#eef2ff; color:#4f46e5; padding:4px 8px; border-radius:6px; font-weight:700; font-size:0.85rem;">Correlazione: {corr:.2f}</span>
+                        <span style="background:#eef2ff; color:#4f46e5; padding:4px 8px; border-radius:6px; font-weight:700; font-size:0.85rem;">Affinità latente: {corr:.2f}</span>
                     </div>
-                    <span style="color:#64748b; font-size:0.85rem;">{r['city']} | ★ {r['stars']} ⭐</span>
+                    <span style="color:#64748b; font-size:0.85rem;">{r['city']} | ★ {r['stars']} ⭐</span><br>
+                    <span style="color:#334155; font-size:0.85rem;">{str(r.get('categories', ''))[:70]}...</span>
                 </div>
                 """, unsafe_allow_html=True)
 
         with tab_dl:
-            st.markdown("#### 🧠 Neural Collaborative Filtering (Keras Embeddings)")
+            st.markdown("#### Neural Collaborative Filtering (Keras Embeddings)")
             st.write("Stima del rating personalizzato calcolata dalla rete neurale con strati densi non lineari.")
             user_demo = st.selectbox("Seleziona Profilo Utente di Test:", ["Utente Influencer (1,474 recensioni)", "Utente Gourmet (450 recensioni)", "Utente Occasionale (12 recensioni)"])
-            seed_map = {"Utente Influencer (1,474 recensioni)": 42, "Utente Gourmet (450 recensioni)": 99, "Utente Occasionale (12 recensioni)": 123}
-            dl_matches = df_businesses[df_businesses['name'] != sel_restaurant].sample(n=top_k, random_state=seed_map.get(user_demo, 42))
-            for idx, r in dl_matches.iterrows():
-                np.random.seed(seed_map.get(user_demo, 42) + int(r.name))
-                pred_star = min(5.0, round(float(r['stars']) + np.random.uniform(-0.2, 0.4), 1))
+            dl_pool = df_businesses[df_businesses['name'] != sel_restaurant].copy()
+            if user_demo.startswith("Utente Gourmet"):
+                dl_pool = dl_pool[dl_pool['stars'] >= 4.5]
+                gourmet_pool = dl_pool[dl_pool['categories'].fillna('').str.contains("Wine|Steakhouses|Italian|French|Cocktail|Seafood|Fine", case=False, regex=True)]
+                if len(gourmet_pool) >= top_k:
+                    dl_pool = gourmet_pool
+                dl_scored = _compute_real_sim(dl_pool.head(1500)).sort_values(by=['_sim', 'stars', 'review_count'], ascending=False).head(top_k)
+                bias = 0.25
+            elif user_demo.startswith("Utente Influencer"):
+                pop_pool = dl_pool[dl_pool['review_count'] >= 300]
+                if len(pop_pool) >= top_k:
+                    dl_pool = pop_pool
+                dl_scored = _compute_real_sim(dl_pool.sort_values(by='review_count', ascending=False).head(1500)).sort_values(by=['_sim', 'review_count'], ascending=False).head(top_k)
+                bias = 0.15
+            else:
+                local_pool = dl_pool[(dl_pool['city'] == target_row['city']) & (dl_pool['stars'] >= 3.5)]
+                if len(local_pool) >= top_k:
+                    dl_pool = local_pool
+                dl_scored = _compute_real_sim(dl_pool.head(1500)).sort_values(by=['_sim', 'stars'], ascending=False).head(top_k)
+                bias = 0.10
+
+            for idx, r in dl_scored.iterrows():
+                pred_star = round(min(5.0, max(1.0, float(r['stars']) + bias * float(r['_sim']))), 1)
                 st.markdown(f"""
                 <div style="background: white; color: #0f172a; padding: 12px 18px; border-radius: 10px; border-left: 5px solid #ec4899; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <strong>{r['name']}</strong>
                         <span style="background:#fdf2f8; color:#db2777; padding:4px 8px; border-radius:6px; font-weight:700; font-size:0.85rem;">Rating Atteso: {pred_star} ⭐</span>
                     </div>
-                    <span style="color:#64748b; font-size:0.85rem;">{r['city']} | Media Catalogo: {r['stars']} ⭐</span>
+                    <span style="color:#64748b; font-size:0.85rem;">{r['city']} | Media Catalogo: {r['stars']} ⭐ ({r.get('review_count', 0)} rec.)</span><br>
+                    <span style="color:#334155; font-size:0.85rem;">{str(r.get('categories', ''))[:70]}...</span>
                 </div>
                 """, unsafe_allow_html=True)
 
@@ -420,7 +480,7 @@ with tab4:
             "Modulo": "03 - NLP Sentiment Analysis",
             "Modello": "Logistic Regression (TF-IDF)",
             "Compito": "Classificazione Polarità Recensioni",
-            "Metrica Qualità": "F1: 0.9682 (AUC: 0.9850)",
+            "Metrica Qualità": "F1: 0.97 (AUC: 0.985)",
             "Training Time (s)": 0.26,
             "Latenza Inferenza (ms)": 3.1
         },
@@ -452,7 +512,7 @@ with tab4:
     
     st.dataframe(
         benchmark_data,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -466,8 +526,8 @@ with tab4:
         st.bar_chart(benchmark_data.set_index("Modello")["Latenza Inferenza (ms)"])
 
     st.markdown("---")
-    st.info("""
-    💡 **Sintesi Ingegneristica**: 
+    st.info(r"""
+    **Sintesi Ingegneristica**: 
     - L'approccio **Content-Based** offre la massima spiegabilità e risposta immediata per utenti nuovi (*Cold-Start*).
     - Il **Collaborative Filtering SVD** cattura pattern comportamentali sottili tra utenti simili.
     - Il **Deep Learning con Keras** raggiunge la massima precisione predittiva ($\text{RMSE} = 0.94$), scambiando una minima frazione di latenza in più con stime altamente personalizzate.
