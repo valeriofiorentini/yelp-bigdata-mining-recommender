@@ -1,0 +1,29 @@
+# Tema chiaro in stile SaaS con il rosso Yelp come colore primario.
+
+[theme]
+base = "light"
+primaryColor = "#D32323"
+backgroundColor = "#F8F9FA"
+secondaryBackgroundColor = "#F1F3F5"
+textColor = "#1F2937"
+linkColor = "#D32323"
+borderColor = "#E5E7EB"
+showWidgetBorder = true
+baseRadius = "10px"
+buttonRadius = "10px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 15
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+metricValueFontWeight = 650
+dataframeHeaderBackgroundColor = "#F8F9FA"
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F3F5"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

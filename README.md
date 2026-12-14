@@ -1,4 +1,4 @@
-# Yelp AI Suite & Hybrid Recommender System 🍕📊
+# Yelp AI Suite & Recommender System 🍕📊
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Jupyter](https://img.shields.io/badge/Jupyter-Notebooks-orange?style=for-the-badge&logo=jupyter&logoColor=white)](https://jupyter.org/)
@@ -16,9 +16,9 @@ Il progetto dimostra come gestire in modo ottimale il dataset esteso sfruttando 
 ## 🏆 Risultati e Performance
 
 Il progetto ha raggiunto risultati di eccellenza sia per quanto riguarda l'NLP che i Sistemi di Raccomandazione:
-- **Sentiment Analysis**: Il modello di classificazione raggiunge un **F1-score di 0.97** con un'area sotto la curva (AUC) pari a **0.985**.
-- **Recommender System**: Il modello di Deep Learning ottiene un errore medio (MAE) di sole **0.76 stelle**.
-- **Trade-off Latenza-Accuratezza**: La pipeline offre un motore flessibile che bilancia modelli in tempo reale (KNN, con latenza di ~**55 ms**) e modelli più complessi ma più precisi (Deep Learning, latenza ~**436 ms**).
+- **Sentiment Analysis**: Il modello di classificazione raggiunge un **F1-score di 0.97** con un'area sotto la curva (AUC) pari a **0.986**.
+- **Recommender System**: Il modello di Deep Learning ottiene un errore medio (MAE) di sole **0.73 stelle** (RMSE **0.92**).
+- **Trade-off Latenza-Accuratezza**: La pipeline offre un motore flessibile che bilancia modelli in tempo reale (KNN, con latenza di ~**50 ms**) e modelli più complessi ma più precisi (Deep Learning, latenza ~**396 ms**).
 
 ---
 
@@ -63,8 +63,23 @@ Oltre all'analisi nei notebook, il progetto include un'applicazione **Streamlit*
 uv run streamlit run app.py
 ```
 
+Per le raccomandazioni live con i modelli SVD e Keras del Notebook 04 serve anche `yelp_cf_ratings.parquet`, che ricostruisce gli indici di utenti e locali (il notebook non li salva). Si crea una volta sola da `yelp_reviews.parquet`, e lo script verifica che RMSE, MAE e varianza spiegata coincidano con quelli del notebook:
+```bash
+uv run python scripts/build_cf_ratings.py /percorso/yelp_reviews.parquet
+```
+
+Per vedere nome, fan, amici e anzianità degli utenti (oltre alla nicchia, calcolata dalle loro recensioni) serve `yelp_cf_users.parquet`, estratto da `yelp_users.parquet` del Notebook 01:
+```bash
+uv run python scripts/build_cf_users.py /percorso/yelp_users.parquet
+```
+
+Il Notebook 02 non misura i tempi dell'analisi di rete. Questo script riesegue il suo codice sugli stessi dati, controlla che il grafo sia identico (nodi, archi, influencer) e salva in `network_metrics.json` il tempo di costruzione e analisi del grafo e la latenza di un suggerimento di amicizia:
+```bash
+uv run python scripts/time_network.py /percorso/yelp_users.parquet
+```
+
 ### Anteprima della Dashboard
-Ecco come si presenta la dashboard in azione (salva i 4 screenshot della UI in `docs/assets/`):
+Ecco come si presenta la dashboard in azione:
 
 > 📍 **Analisi Geospaziale e Mappe Interattive**
 > ![Mappa GIS](docs/assets/gis_map.png)
