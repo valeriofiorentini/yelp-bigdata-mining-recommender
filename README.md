@@ -127,8 +127,8 @@ Il set di dati ufficiale non è incluso nella repository per via delle sue dimen
 ### Opzione A: Esecuzione Locale (Consigliata per macchine performanti)
 1. Clona il repository:
    ```bash
-   git clone https://github.com/valeriofiorentini/yelp-ai-suite-recommender.git
-   cd yelp-ai-suite-recommender
+   git clone https://github.com/valeriofiorentini/yelp-bigdata-mining-recommender.git
+   cd yelp-bigdata-mining-recommender
    ```
 2. Installa le dipendenze in modo ultra-rapido utilizzando il package manager `uv`:
    ```bash
