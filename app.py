@@ -477,6 +477,8 @@ sent_m = metrics.get("sentiment_metrics", {})
 # Matrice di confusione del Notebook 03 (cella 16, esecuzione Colab del 2026-10-05), usata se il json
 # non la contiene: righe = voto reale (negativa, positiva), colonne = risposta del modello.
 CM_NOTEBOOK = [[1677, 326], [106, 6891]]
+# Fascia in cui la probabilità del classificatore è troppo vicina al 50% per parlare di sentiment netto.
+UNCERTAIN_LOW, UNCERTAIN_HIGH = 0.40, 0.60
 rec_m = metrics.get("recommender_metrics", {})
 net_m = metrics.get("network_metrics", {})
 knn_m = rec_m.get("content_knn", {})
@@ -1055,13 +1057,30 @@ with tab_nlp:
                         "probabilità che sia positiva e le parole che hanno pesato di più.",
                         icon=":material/psychology:")
             else:
-                positive = res["prob"] >= 0.5
+                prob = res["prob"]
+                # Il modello decide a 50%, ma vicino a quella soglia la scelta è quasi un testa o croce:
+                # tra 40% e 60% la recensione è mostrata come incerta.
+                uncertain = UNCERTAIN_LOW <= prob <= UNCERTAIN_HIGH
+                lean = "positivo" if prob >= 0.5 else "negativo"
                 with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
-                    st.metric("Probabilità che sia positiva", fmt_pct(res["prob"]), width=250)
-                    if positive:
+                    st.metric("Probabilità che sia positiva", fmt_pct(prob), width=250)
+                    if uncertain:
+                        st.badge(f"Incerto, di poco {lean}", icon=":material/balance:", color="orange")
+                    elif prob >= 0.5:
                         st.badge("Sentiment positivo", icon=":material/thumb_up:", color="green")
                     else:
                         st.badge("Sentiment negativo", icon=":material/thumb_down:", color="red")
+                if uncertain:
+                    t = res["terms"]
+                    pos_w = ", ".join(f"«{w}»" for w in t.loc[t["w"] > 0].sort_values("w", ascending=False)["term"].head(2))
+                    neg_w = ", ".join(f"«{w}»" for w in t.loc[t["w"] < 0].sort_values("w")["term"].head(2))
+                    why = (f" Qui le parole positive ({pos_w}) e quelle negative ({neg_w}) quasi si annullano."
+                           if pos_w and neg_w else "")
+                    st.caption(
+                        f"Il modello etichetta «positiva» ogni recensione sopra il 50%, ma tra "
+                        f"{fmt_pct(UNCERTAIN_LOW, 0)} e {fmt_pct(UNCERTAIN_HIGH, 0)} la differenza è minima: "
+                        f"è come un testa o croce, tipico delle recensioni miste.{why}"
+                    )
                 terms = res["terms"]
                 if not terms.empty:
                     st.markdown("**Termini che hanno pesato di più**")
