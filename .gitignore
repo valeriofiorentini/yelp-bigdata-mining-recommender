@@ -21,3 +21,4 @@ uv.lock
 
 # IDE JetBrains
 .idea/
+.ruff_cache/

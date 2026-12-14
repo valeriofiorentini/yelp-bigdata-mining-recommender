@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>__CSS__</style>
+<style>
+html, body { margin: 0; padding: 0; background: transparent;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#map { height: __HEIGHT__px; width: 100%; border-radius: 10px; background: #EEF0F2; overflow: hidden; }
+.leaflet-tile-pane { filter: grayscale(1) contrast(0.92) brightness(1.04); }
+.leaflet-tooltip { font-family: inherit; font-size: 12.5px; color: #1F2937; line-height: 1.45;
+  border: 1px solid #D1D5DB; border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 12px rgba(16,24,40,.12); }
+.tt-sub { color: #6B7280; }
+.legend { background: rgba(255,255,255,.92); padding: 8px 10px; border-radius: 8px; border: 1px solid #E5E7EB;
+  font-size: 11.5px; color: #4B5563; line-height: 1.2; }
+.legend .bar { width: 120px; height: 8px; border-radius: 4px; margin: 5px 0 3px;
+  background: linear-gradient(to right, __GRADIENT__); }
+.legend .ticks { display: flex; justify-content: space-between; }
+</style></head>
+<body><div id="map"></div>
+<script>__JS__</script>
+<script>
+const pts = __DATA__;
+const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, dragging: !L.Browser.mobile });
+L.tileLayer("__TILES__", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
+const renderer = L.canvas({ padding: 0.5, tolerance: 4 });
+for (const p of pts) {
+  L.circleMarker([p[0], p[1]], { renderer, radius: 5, color: "#FFFFFF", weight: 1, fillColor: p[2], fillOpacity: 0.9 })
+    .bindTooltip(`<b>${p[3]}</b><br><span class="tt-sub">${p[4]}</span><br>&#9733; ${p[5]} &middot; ${p[6]} recensioni`
+                 + (p[7] ? `<br><span class="tt-sub">${p[7]}</span>` : ""), { direction: "top", offset: [0, -4] })
+    .addTo(map);
+}
+const bounds = L.latLngBounds(__BOUNDS__);
+const el = document.getElementById("map");
+const fit = () => { map.invalidateSize(); map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 }); };
+map.setView(bounds.getCenter(), 11);
+let lastWidth = el.clientWidth;
+if (lastWidth > 0) fit();
+new ResizeObserver(() => {
+  const w = el.clientWidth;
+  if (w > 0 && lastWidth === 0) fit(); else map.invalidateSize();
+  lastWidth = w;
+}).observe(el);
+const legend = L.control({ position: "bottomright" });
+legend.onAdd = () => {
+  const d = L.DomUtil.create("div", "legend");
+  d.innerHTML = '<b>Rating</b><div class="bar"></div><div class="ticks">'
+    + [1, 2, 3, 4, 5].map(v => `<span>${v}</span>`).join("") + "</div>";
+  return d;
+};
+legend.addTo(map);
+</script></body></html>

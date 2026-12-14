@@ -24,14 +24,30 @@ Il progetto ha raggiunto risultati di eccellenza sia per quanto riguarda l'NLP c
 
 ## 🌟 Architettura e Moduli della Pipeline
 
-L'analisi è suddivisa in 5 Jupyter Notebooks riproducibili e sequenziali:
+L'analisi è suddivisa in 5 Jupyter Notebooks riproducibili e sequenziali, in `notebooks/`. La dashboard Streamlit legge i file che producono.
 
 ```text
-├── Yelp_01_Ingestion_Preprocessing.ipynb       # Filtraggio, pulizia e conversione in Parquet con Polars
-├── Yelp_02_EDA_Geospatial_Networks.ipynb       # Analisi spaziali GIS (Folium) e grafi di interazione (NetworkX)
-├── Yelp_03_NLP_Sentiment_TopicModeling.ipynb   # Sentiment Analysis e Topic Modeling (LDA) sulle recensioni
-├── Yelp_04_Recommender_Systems.ipynb           # Collaborative Filtering (SVD) e Deep Learning
-└── Yelp_05_Pipeline_Integration_Benchmark.ipynb # Benchmark delle metriche e Report di Business Intelligence
+├── app.py                  # Avvio della dashboard: uv run streamlit run app.py
+├── dashboard/              # Codice della dashboard, diviso in file piccoli
+│   ├── app_state.py        # Dati, modelli e filtri che ogni scheda riceve
+│   ├── selection_filters.py  # Applica i filtri e restituisce i locali selezionati
+│   ├── constants.py        # Valori fissi: topic LDA, recensioni di esempio, soglie
+│   ├── loading/            # Lettura dei file: percorsi, catalogo, modelli, dati dei recommender
+│   ├── ml/                 # Classificatore di sentiment e calcoli di SVD e Keras in NumPy
+│   ├── ui/                 # Barra laterale, intestazione, componenti, colori, mappa Leaflet, CSS
+│   ├── tabs/               # Una scheda per file: analisi, mappa, sentiment, benchmark
+│   │   └── raccomandazioni/  # Scelta del locale, KNN, SVD, Neural CF (Keras) e profilo utente
+│   └── assets/             # Logo, pagina della mappa e Leaflet
+├── notebooks/
+│   ├── Yelp_01_Ingestion_Preprocessing.ipynb        # Filtraggio, pulizia e conversione in Parquet con Polars
+│   ├── Yelp_02_EDA_Geospatial_Networks.ipynb        # Analisi spaziali GIS (Folium) e grafi di interazione (NetworkX)
+│   ├── Yelp_03_NLP_Sentiment_TopicModeling.ipynb    # Sentiment Analysis e Topic Modeling (LDA) sulle recensioni
+│   ├── Yelp_04_Recommender_Systems.ipynb            # KNN content-based, Collaborative Filtering (SVD) e Deep Learning
+│   └── Yelp_05_Pipeline_Integration_Benchmark.ipynb # Benchmark delle metriche e Report di Business Intelligence
+├── scripts_test/           # Ricostruzione dei file per la dashboard e tempi della rete
+├── data/                   # Parquet prodotti dai notebook e dagli script (non in git)
+├── models/                 # Modelli .joblib e .keras, metriche .json, topic LDA (solo il .keras è in git)
+└── docs/                   # Relazione e slide (docx, pptx, pdf) e immagini del README
 ```
 
 ### ✨ Novità: Motore Polars Integrato
@@ -63,19 +79,21 @@ Oltre all'analisi nei notebook, il progetto include un'applicazione **Streamlit*
 uv run streamlit run app.py
 ```
 
-Per le raccomandazioni live con i modelli SVD e Keras del Notebook 04 serve anche `yelp_cf_ratings.parquet`, che ricostruisce gli indici di utenti e locali (il notebook non li salva). Si crea una volta sola da `yelp_reviews.parquet`, e lo script verifica che RMSE, MAE e varianza spiegata coincidano con quelli del notebook:
+La dashboard cerca i dati in `data/` (`yelp_businesses.parquet`) e i modelli e le metriche in `models/`, cioè i file che i notebook salvano su Drive in `yelp_data`.
+
+Per le raccomandazioni live con i modelli SVD e Keras del Notebook 04 serve anche `data/yelp_cf_ratings.parquet`, che ricostruisce gli indici di utenti e locali (il notebook non li salva). Si crea una volta sola da `yelp_reviews.parquet`, e lo script verifica che RMSE, MAE e varianza spiegata coincidano con quelli del notebook:
 ```bash
-uv run python scripts/build_cf_ratings.py /percorso/yelp_reviews.parquet
+uv run python -m scripts_test.build_cf_ratings /percorso/yelp_reviews.parquet
 ```
 
-Per vedere nome, fan, amici e anzianità degli utenti (oltre alla nicchia, calcolata dalle loro recensioni) serve `yelp_cf_users.parquet`, estratto da `yelp_users.parquet` del Notebook 01:
+Per vedere nome, fan, amici e anzianità degli utenti (oltre alla nicchia, calcolata dalle loro recensioni) serve `data/yelp_cf_users.parquet`, estratto da `yelp_users.parquet` del Notebook 01:
 ```bash
-uv run python scripts/build_cf_users.py /percorso/yelp_users.parquet
+uv run python -m scripts_test.build_cf_users /percorso/yelp_users.parquet
 ```
 
-Il Notebook 02 non misura i tempi dell'analisi di rete. Questo script riesegue il suo codice sugli stessi dati, controlla che il grafo sia identico (nodi, archi, influencer) e salva in `network_metrics.json` il tempo di costruzione e analisi del grafo e la latenza di un suggerimento di amicizia:
+Il Notebook 02 non misura i tempi dell'analisi di rete. Questo script riesegue il suo codice sugli stessi dati, controlla che il grafo sia identico (nodi, archi, influencer) e salva in `models/network_metrics.json` il tempo di costruzione e analisi del grafo e la latenza di un suggerimento di amicizia:
 ```bash
-uv run python scripts/time_network.py /percorso/yelp_users.parquet
+uv run python -m scripts_test.time_network /percorso/yelp_users.parquet
 ```
 
 ### Anteprima della Dashboard
@@ -117,7 +135,7 @@ Il set di dati ufficiale non è incluso nella repository per via delle sue dimen
    uv sync
    ```
    *(Le dipendenze principali includono: `polars`, `pandas`, `scikit-learn`, `tensorflow`, `networkx`, `folium`, `loguru`)*.
-3. Esegui i notebook nell'ordine numerato da `01` a `05`.
+3. Esegui i notebook di `notebooks/` nell'ordine numerato da `01` a `05`.
 
 ### Opzione B: Esecuzione su Google Colab (Google Drive)
 Se il tuo PC non ha abbastanza risorse, l'intero progetto è compatibile con **Google Colab**.
